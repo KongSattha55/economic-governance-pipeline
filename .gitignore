@@ -28,3 +28,6 @@ Document/
 derby.log
 metastore_db/
 spark-warehouse/
+
+# Docker
+.dockerignore

@@ -1,0 +1,44 @@
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: econ_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       econ_pipeline
+      POSTGRES_USER:     kongsattha
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data   # persist data across runs
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql  # auto-create tables on first start
+    ports:
+      - "5432:5432"   # expose to host so you can connect from DBeaver/psql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kongsattha -d econ_pipeline"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── ETL Pipeline ─────────────────────────────────────────────────────────
+  pipeline:
+    build: .
+    container_name: econ_pipeline
+    depends_on:
+      postgres:
+        condition: service_healthy   # wait until Postgres is ready
+    environment:
+      DB_HOST:     postgres          # use the service name, not localhost
+      DB_PORT:     5432
+      DB_NAME:     econ_pipeline
+      DB_USER:     kongsattha
+      DB_PASSWORD: ${DB_PASSWORD:-}
+    volumes:
+      - ./data:/app/data             # mount local data so pipeline can read datasets
+      - ./Dataset:/app/Dataset
+      - ./logs:/app/logs             # persist logs on the host
+    # Run pipeline once then exit.  Remove "profiles" to always run on `docker compose up`.
+    profiles: ["run"]
+
+volumes:
+  postgres_data:
